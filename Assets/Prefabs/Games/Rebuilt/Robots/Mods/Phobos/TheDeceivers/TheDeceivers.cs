@@ -9,6 +9,28 @@ using UnityEngine;
 public class TheDeceivers : RebuiltTurretRobot
 {
     // Joints and rollers: add serialized turret / hood / intake / shooter references here.
+    [System.Serializable]
+    private class RollerSet
+    {
+        public RollerGroup rollers;
+        [Tooltip("Multiplied by the subsystem RPM. Use -1 to spin the other way, 0.5 for half speed.")]
+        public float scale = 1f;
+    }
+
+    [Header("Rollers")]
+    [SerializeField] private RollerGroup intakeRollers;
+    [SerializeField] private RollerSet[] indexerSets;
+    [SerializeField] private RollerSet[] feederSets;
+    [SerializeField] private RollerSet[] shooterSets;
+
+    [Header("Roller RPM")]
+    [SerializeField] private float intakeRpm = 500f;
+    [SerializeField] private float indexerRpm = 800f;
+    [SerializeField] private float feederRpm = 500f;
+
+    [Header("Flywheel Interpolation")]
+    [SerializeField] private RebuiltInterpolation allianceZoneFlywheelInterpolation;
+    [SerializeField] private RebuiltInterpolation passZoneFlywheelInterpolation;
 
     [Header("Joints")] 
     [SerializeField] private GenericTurret turret;
@@ -41,7 +63,17 @@ public class TheDeceivers : RebuiltTurretRobot
     private float hoodTarget;
     private float intakeTarget;
     private float intakeCommand;
+    private bool runIntake, runIndexer, runFeeder;
+    private float shooterRpmTarget;
 
+    private void SetRollers(RollerSet[] sets, float rpm)
+    {
+        foreach (RollerSet s in sets)
+        {
+            if (s.rollers != null) s.rollers.SetRpm(rpm * s.scale);
+        }
+    }
+    
     private float GetSlideInches()
     {
         Vector3 delta = intakeSlide.transform.localPosition - slideStartLocal;
@@ -70,6 +102,15 @@ public class TheDeceivers : RebuiltTurretRobot
         Scheduler.AddLateRecursive(UpdatePid);
         Scheduler.AddSubsystems(UpdateJoints);
         Scheduler.AddProtectedSystem(UpdateTarget);
+        Scheduler.AddSubsystems(UpdateRollers);
+
+        intakeRollers.SetRpm(0f);
+        SetRollers(indexerSets, 0f);
+        SetRollers(feederSets, 0f);
+        SetRollers(shooterSets, 0f);
+
+        allianceZoneFlywheelInterpolation.Initialize(this);
+        passZoneFlywheelInterpolation.Initialize(this);
     }
 
     private void UpdatePid()
@@ -87,6 +128,14 @@ public class TheDeceivers : RebuiltTurretRobot
         turret.Align(RotateAction.ReadValue<float>());
         float err = turret.GetError();
         // Debug.Log($"turret error: {err}");
+    }
+
+    private void UpdateRollers()
+    {
+        intakeRollers.SetRpm(runIntake ? intakeRpm : 0f);
+        SetRollers(indexerSets, runIndexer ? indexerRpm : 0f);
+        SetRollers(feederSets,  runFeeder  ? feederRpm  : 0f);
+        SetRollers(shooterSets, shooterRpmTarget);
     }
 
     protected override void HandleSwm()
@@ -109,10 +158,13 @@ public class TheDeceivers : RebuiltTurretRobot
         if (OuttakeAction)
         {
             hoodTarget = allianceZoneHoodInterpolation.Interpolate();
+            allianceZoneFlywheelInterpolation.SetDefaultMap(DefaultMap.Hub);
+            shooterRpmTarget = allianceZoneFlywheelInterpolation.Interpolate();
         }
         else
         {
             hoodTarget = 0;
+            shooterRpmTarget = 0f;
         }
     }
 
@@ -126,30 +178,33 @@ public class TheDeceivers : RebuiltTurretRobot
         if (OuttakeAction)
         {
             hoodTarget = passZoneHoodInterpolation.Interpolate();
+            passZoneFlywheelInterpolation.SetPassMapClosest();
+            shooterRpmTarget = passZoneFlywheelInterpolation.Interpolate();
         }
         else
         {
             hoodTarget = 0f;
+            shooterRpmTarget = 0f;
         }
     }
 
     protected override void Intaking()
     {
         // TODO: Run the intake and indexer without feeding the shooter.
-        if (IntakeAction)
-        {
-            intakeTarget = 0f;
-        }
+        if (IntakeAction) intakeTarget = 0f;
+        runIntake = true; runIndexer = true; runFeeder = false;
     }
 
     protected override void IntakingAndShooting()
     {
         // TODO: Run the intake, indexer, and shooter feed together.
+        runIntake = true; runIndexer = true; runFeeder = true;
     }
 
     protected override void Shooting()
     {
         // TODO: Feed fuel into the shooter.
+        runIntake = false; runIndexer = true; runFeeder = true;
         
     }
 
@@ -171,7 +226,7 @@ public class TheDeceivers : RebuiltTurretRobot
     {
         // TODO: Stop feeding and choose idle roller behavior.
         hoodTarget = 0f;
-        intakeTarget = -12f;
+        runIntake = false; runIndexer = false; runFeeder = false;
     }
 
     protected override bool Aligned()
