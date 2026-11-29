@@ -13,7 +13,7 @@ public class TheDeceivers : RebuiltTurretRobot
     private class RollerSet
     {
         public RollerGroup rollers;
-        [Tooltip("Multiplied by the subsystem RPM. Use -1 to spin the other way, 0.5 for half speed.")]
+        [Tooltip("Multiplied by the subsystem RPM. Use -1 to spin the other way")]
         public float scale = 1f;
     }
 
@@ -54,7 +54,7 @@ public class TheDeceivers : RebuiltTurretRobot
     [SerializeField] private float intakeSpeedInPerSec = 20f;
     [SerializeField] private AnimationCurve armAngleBySlide = AnimationCurve.Linear(-12f, 0f, 0f, 80f);
     [SerializeField] private AnimationCurve barAngleBySlide = AnimationCurve.Linear(-12f, 0f, 0f, -60f);
-    [SerializeField] private float slideSign = 1f;   // flip to -1 if the reading goes the wrong way
+    [SerializeField] private float slideSign = 1f;
     private Vector3 slideStartLocal;
     // PIDs and mechanism values: add serialized tuning fields here.
 
